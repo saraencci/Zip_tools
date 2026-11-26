@@ -1,1 +1,853 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zip to orders CSV</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script>
+  try { document.documentElement.dataset.theme = localStorage.getItem('theme') === 'dark' ? 'dark' : 'light'; }
+  catch (e) { document.documentElement.dataset.theme = 'light'; }
+</script>
+<style>
+  :root {
+    --bg: #f3f5f9;
+    --card: #ffffff;
+    --ink: #1c2433;
+    --muted: #5b667a;
+    --line: #e2e6ef;
+    --primary: #f68b1e;
+    --primary-dark: #c46d16;
+    --soft: #fff3e4;
+    --success: #1fa971;
+    --error: #e5484d;
+    --info: #3b82f6;
+    --warn: #c46d16;
+    --on-primary: #1c2433;
+    --shadow: 0 1px 2px rgba(28, 36, 51, .06), 0 4px 14px rgba(28, 36, 51, .05);
+    --font: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #0e131d;
+    --card: #161d2b;
+    --ink: #e8ecf4;
+    --muted: #98a3b8;
+    --line: #263044;
+    --soft: #2b2015;
+    --warn: #f6a54e;
+    --shadow: none;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 15px/1.55 var(--font);
+  }
+
+  /* Top bar with theme toggle on the right */
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 24px;
+    background: var(--card);
+    border-bottom: 1px solid var(--line);
+  }
+  .brand { font-weight: 700; color: var(--primary-dark); letter-spacing: .01em; }
+  :root[data-theme="dark"] .brand { color: var(--primary); }
+  .theme-toggle {
+    font: inherit; font-size: .85rem; font-weight: 600;
+    padding: 7px 16px; border-radius: 8px; cursor: pointer;
+    background: #000; color: #fff; border: 1px solid #000;
+  }
+  :root[data-theme="dark"] .theme-toggle { background: #fff; color: #000; border-color: #fff; }
+
+  main { max-width: 980px; margin: 0 auto; padding: 36px 20px 80px; }
+  h1 { font-size: 1.75rem; font-weight: 700; margin: 0 0 6px; letter-spacing: -0.02em; }
+  .lede { margin: 0 0 26px; color: var(--muted); max-width: 64ch; }
+
+  .drop {
+    display: block;
+    border: 2px dashed var(--primary);
+    border-radius: 14px;
+    background: var(--soft);
+    padding: 44px 20px;
+    text-align: center;
+    cursor: pointer;
+    transition: background .15s, border-color .15s;
+  }
+  .drop:hover, .drop.over { border-color: var(--primary-dark); background: var(--card); }
+  .drop:focus-within { outline: 3px solid var(--info); outline-offset: 2px; }
+  .drop strong { display: block; font-size: 1.05rem; font-weight: 700; margin-bottom: 4px; }
+  .drop span { color: var(--muted); font-size: .9rem; }
+  .drop input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+
+  section { margin-top: 26px; }
+  h2 { font-size: 1rem; font-weight: 700; margin: 0 0 10px; }
+
+  .options {
+    display: flex; flex-wrap: wrap; gap: 10px 24px; align-items: center;
+    padding: 14px 18px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    box-shadow: var(--shadow);
+    margin-bottom: 20px;
+  }
+  .options label { display: flex; gap: 8px; align-items: center; cursor: pointer; font-size: .92rem; }
+  .options label.off { opacity: .45; cursor: not-allowed; }
+  .options input[type=checkbox] { accent-color: var(--primary); width: 16px; height: 16px; }
+  .options select {
+    font: inherit; font-size: .9rem; padding: 4px 8px;
+    background: var(--bg); color: var(--ink);
+    border: 1px solid var(--line); border-radius: 6px;
+  }
+
+  .progress { padding: 18px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }
+  .progress progress { width: 100%; height: 10px; accent-color: var(--primary); }
+  .progress p { margin: 0 0 8px; font-size: .9rem; color: var(--muted); overflow-wrap: anywhere; }
+  .progress .row { display: flex; gap: 14px; align-items: center; margin-top: 12px; }
+
+  .error {
+    margin-top: 20px; padding: 12px 16px;
+    border: 1px solid var(--error); border-left-width: 4px;
+    color: var(--error); border-radius: 10px; background: var(--card);
+    overflow-wrap: anywhere;
+  }
+
+  .summary {
+    display: flex; flex-wrap: wrap; gap: 10px 28px; align-items: center; justify-content: space-between;
+    padding: 16px 18px; background: var(--card);
+    border: 1px solid var(--line); border-left: 4px solid var(--success);
+    border-radius: 12px; box-shadow: var(--shadow);
+  }
+  .summary p { margin: 0; color: var(--muted); }
+  .summary b { color: var(--ink); }
+
+  button { font: inherit; cursor: pointer; }
+  button.primary {
+    font-weight: 700;
+    background: var(--primary); color: var(--on-primary);
+    border: 0; border-radius: 10px;
+    padding: 10px 22px;
+    transition: background .15s;
+  }
+  button.primary:hover { background: var(--primary-dark); color: #fff; }
+  button.secondary {
+    background: transparent; color: var(--ink);
+    border: 1px solid var(--line); border-radius: 8px;
+    padding: 6px 14px;
+  }
+  button.secondary:hover { border-color: var(--primary); }
+  button:focus-visible { outline: 3px solid var(--info); outline-offset: 2px; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+
+  .scroll { overflow: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--card); box-shadow: var(--shadow); }
+  table { border-collapse: collapse; width: 100%; font-size: .86rem; }
+  th, td { padding: 8px 12px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; max-width: 320px; overflow: hidden; text-overflow: ellipsis; }
+  th { position: sticky; top: 0; background: var(--soft); font-weight: 700; }
+  tr:last-child td { border-bottom: 0; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .tag-err { color: var(--error); }
+  .tag-warn { color: var(--warn); }
+  .hint { color: var(--muted); font-size: .83rem; margin: 8px 0 0; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <span class="brand">Orders combiner</span>
+  <button class="theme-toggle" id="themeToggle" type="button">Dark mode</button>
+</header>
+
+<main>
+  <h1>Zip to orders CSV</h1>
+  <p class="lede">Drop a .zip of CSV and Excel files. Every file is reduced to four columns: Order Number, Customer Email, Shipping Phone and trim phone (the last 9 digits of the phone). Tick Pure combine to keep every column exactly as it is instead. Files are processed one at a time in a background thread. Nothing is uploaded.</p>
+
+  <div class="options" id="options">
+    <label><input type="checkbox" id="optPure"> Pure combine (all columns, no changes)</label>
+    <label><input type="checkbox" id="optAllSheets" checked> Every sheet in Excel files</label>
+    <label><input type="checkbox" id="optSkipEmpty" checked> Skip empty rows</label>
+    <label id="dedupeLabel"><input type="checkbox" id="optDedupe"> Remove duplicates by Order Number</label>
+    <label><input type="checkbox" id="optBom" checked> UTF-8 BOM for Excel</label>
+    <label>CSV encoding
+      <select id="optEncoding">
+        <option value="utf-8">UTF-8</option>
+        <option value="windows-1252">Windows-1252</option>
+      </select>
+    </label>
+  </div>
+
+  <label class="drop" id="drop">
+    <strong id="dropTitle">Choose a .zip file or drop it here</strong>
+    <span>Reads .csv, .tsv, .txt, .xlsx, .xlsm, .xls and .ods inside the zip. Changing an option re-runs the merge.</span>
+    <input type="file" id="file" accept=".zip,application/zip,application/x-zip-compressed">
+  </label>
+
+  <div class="error" id="error" role="alert" hidden></div>
+
+  <section id="progress" class="progress" hidden>
+    <p id="progressText">Starting...</p>
+    <progress id="bar" max="1" value="0"></progress>
+    <div class="row"><button class="secondary" id="cancel">Cancel</button></div>
+  </section>
+
+  <div id="results" hidden>
+    <section>
+      <div class="summary">
+        <p id="summaryText"></p>
+        <button class="primary" id="download">Download combined CSV</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>Files read</h2>
+      <div class="scroll" style="max-height: 360px;">
+        <table>
+          <thead><tr><th>File</th><th>Sheet</th><th class="num">Rows kept</th><th>Notes</th></tr></thead>
+          <tbody id="fileRows"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <h2>Preview</h2>
+      <div class="scroll" style="max-height: 420px;">
+        <table id="preview"></table>
+      </div>
+      <p class="hint" id="previewHint"></p>
+    </section>
+  </div>
+</main>
+
+<script>
+/* ------------------------------------------------------------------
+   Worker code. This function is stringified and run in a Web Worker,
+   so it must not reference anything outside itself.
+------------------------------------------------------------------- */
+function workerMain() {
+  'use strict';
+  var libsError = null;
+  try {
+    importScripts(
+      'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'
+    );
+  } catch (e) {
+    libsError = 'Could not load the JSZip and SheetJS libraries. Check your internet connection and reload.';
+  }
+
+  var TEXT_EXT = ['csv', 'tsv', 'txt'];
+  var SHEET_EXT = ['xlsx', 'xlsm', 'xls', 'ods'];
+  var CHUNK_CHARS = 4 * 1024 * 1024;
+  var PREVIEW_ROWS = 25;
+  var OUT_COLS = ['Order Number', 'Customer Email', 'Shipping Phone', 'trim phone'];
+
+  var lastPost = 0;
+  function status(text, fraction, force) {
+    var t = Date.now();
+    if (force || t - lastPost > 150) {
+      lastPost = t;
+      self.postMessage({ type: 'progress', text: text, fraction: fraction });
+    }
+  }
+
+  function isEmptyRow(r) {
+    for (var i = 0; i < r.length; i++) if (String(r[i]).trim() !== '') return false;
+    return true;
+  }
+
+  function normHeader(arr) {
+    var seen = Object.create(null), out = [];
+    for (var i = 0; i < arr.length; i++) {
+      var name = String(arr[i] === undefined || arr[i] === null ? '' : arr[i]).trim();
+      if (name === '') name = 'column_' + (i + 1);
+      var base = name, k = 2;
+      while (seen[name]) name = base + '_' + k++;
+      seen[name] = true;
+      out.push(name);
+    }
+    return out;
+  }
+
+  function csvField(v) {
+    return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+  }
+
+  // Header names accepted for each output column (compared ignoring case, spaces and symbols).
+  var ALIASES = [
+    ['ordernumber', 'orderno', 'ordernum', 'orderid', 'order'],
+    ['customeremail', 'email', 'emailaddress', 'customeremailaddress'],
+    ['shippingphone', 'shippingphonenumber', 'shippingmobile', 'phone', 'phonenumber', 'mobile', 'customerphone']
+  ];
+
+  // Returns [orderIdx, emailIdx, phoneIdx] for a header, -1 when not found.
+  function matchCols(header) {
+    var norm = header.map(function (h) { return String(h).toLowerCase().replace(/[^a-z0-9]/g, ''); });
+    return ALIASES.map(function (list) {
+      for (var i = 0; i < list.length; i++) {
+        var idx = norm.indexOf(list[i]);
+        if (idx !== -1) return idx;
+      }
+      return -1;
+    });
+  }
+
+  function cellText(v) {
+    if (v === undefined || v === null) return '';
+    if (v instanceof Date) return v.toISOString().slice(0, 10);
+    var s = String(v);
+    if (typeof v === 'number' && /e/i.test(s)) s = v.toLocaleString('fullwide', { useGrouping: false });
+    return s;
+  }
+
+  function sniffDelimiter(text, ext) {
+    if (ext === 'tsv') return '\t';
+    var nl = text.search(/[\r\n]/);
+    var first = nl === -1 ? text : text.slice(0, nl);
+    var counts = { ',': 0, ';': 0, '\t': 0, '|': 0 };
+    var inQ = false;
+    for (var i = 0; i < first.length; i++) {
+      var ch = first.charAt(i);
+      if (ch === '"') inQ = !inQ;
+      else if (!inQ && ch in counts) counts[ch]++;
+    }
+    var best = ',', max = 0;
+    Object.keys(counts).forEach(function (k) { if (counts[k] > max) { max = counts[k]; best = k; } });
+    return best;
+  }
+
+  /* Incremental CSV parser: feed() text in any chunk sizes. */
+  function CsvParser(delim, onRow) {
+    var field = '', row = [], inQ = false, qPend = false, crPend = false, me = this;
+    this.halted = false;
+    this.halt = function () { me.halted = true; };
+    function emitRow() {
+      row.push(field);
+      field = '';
+      var r = row;
+      row = [];
+      onRow(r);
+    }
+    this.feed = function (t) {
+      for (var i = 0; i < t.length; i++) {
+        if (me.halted) return;
+        var c = t.charAt(i);
+        if (crPend) { crPend = false; if (c === '\n') continue; }
+        if (qPend) {
+          qPend = false;
+          if (c === '"') { field += '"'; continue; }
+          inQ = false;
+        }
+        if (inQ) {
+          if (c === '"') qPend = true; else field += c;
+          continue;
+        }
+        if (c === '"' && field === '') { inQ = true; continue; }
+        if (c === delim) { row.push(field); field = ''; continue; }
+        if (c === '\n' || c === '\r') {
+          emitRow();
+          if (c === '\r') crPend = true;
+          continue;
+        }
+        field += c;
+      }
+    };
+    this.end = function () {
+      if (me.halted) return;
+      if (qPend) { qPend = false; inQ = false; }
+      if (field !== '' || row.length) emitRow();
+    };
+  }
+
+  /* Streams one zip entry through the CSV parser. onRow may return true to stop early. */
+  function streamCsv(entry, encoding, ext, onRow, onBytes) {
+    return new Promise(function (resolve, reject) {
+      var dec = new TextDecoder(encoding);
+      var parser = null, done = false;
+      var stream = entry.internalStream('uint8array');
+      function finish() { if (!done) { done = true; resolve(); } }
+      function rowCb(r) { if (onRow(r) === true) parser.halt(); }
+      stream.on('data', function (chunk) {
+        if (done) return;
+        try {
+          var text = dec.decode(chunk, { stream: true });
+          if (!parser) {
+            if (text === '') return;
+            parser = new CsvParser(sniffDelimiter(text, ext), rowCb);
+          }
+          parser.feed(text);
+          if (parser.halted) { stream.pause(); finish(); return; }
+          if (onBytes) onBytes(chunk.length);
+        } catch (e) {
+          if (!done) { done = true; stream.pause(); reject(e); }
+        }
+      });
+      stream.on('error', function (e) { if (!done) { done = true; reject(e); } });
+      stream.on('end', function () {
+        if (done) return;
+        try {
+          if (parser) { parser.feed(dec.decode()); parser.end(); }
+          finish();
+        } catch (e) { done = true; reject(e); }
+      });
+      stream.resume();
+    });
+  }
+
+  function firstNonEmpty(grid) {
+    for (var i = 0; i < grid.length; i++) if (!isEmptyRow(grid[i])) return i;
+    return -1;
+  }
+
+  async function run(msg) {
+    if (libsError) throw new Error(libsError);
+    var opts = msg.opts;
+
+    status('Opening zip...', 0, true);
+    var zip = await JSZip.loadAsync(msg.file);
+    var entries = Object.keys(zip.files).map(function (k) { return zip.files[k]; }).filter(function (e) {
+      if (e.dir) return false;
+      var base = e.name.split('/').pop();
+      if (e.name.indexOf('__MACOSX/') !== -1 || base.charAt(0) === '.' || base.indexOf('~$') === 0) return false;
+      var ext = base.split('.').pop().toLowerCase();
+      return TEXT_EXT.indexOf(ext) !== -1 || SHEET_EXT.indexOf(ext) !== -1;
+    }).sort(function (a, b) { return a.name.localeCompare(b.name, undefined, { numeric: true }); });
+
+    if (!entries.length) throw new Error('No CSV or Excel files found in that zip.');
+    var n = entries.length;
+
+    /* ---------- Pass 1: read headers only ---------- */
+    var items = [];       // one per file/sheet, in report order
+    var infos = [];       // one per zip entry
+
+    for (var i = 0; i < n; i++) {
+      var entry = entries[i], name = entry.name, ext = name.split('.').pop().toLowerCase();
+      status('Scanning headers ' + (i + 1) + ' of ' + n + ': ' + name, 0.15 * i / n);
+      var info = { entry: entry, name: name, ext: ext, items: [] };
+      infos.push(info);
+      try {
+        if (TEXT_EXT.indexOf(ext) !== -1) {
+          var header = null;
+          await streamCsv(entry, opts.encoding, ext, function (r) {
+            if (isEmptyRow(r)) return false;
+            header = normHeader(r);
+            return true;
+          });
+          if (header) {
+            var it = { file: name, sheet: '', header: header, rows: 0, dups: 0, active: true };
+            info.items.push(it); items.push(it);
+          } else {
+            items.push({ file: name, sheet: '', header: [], error: 'No data found' });
+          }
+        } else {
+          var data = await entry.async('uint8array');
+          var wb = XLSX.read(data, { type: 'array', sheetRows: 200 });
+          data = null;
+          wb.SheetNames.forEach(function (sn, si) {
+            if (!opts.allSheets && si > 0) {
+              items.push({ file: name, sheet: sn, header: [], skipped: true });
+              return;
+            }
+            var grid = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, raw: false, defval: '', blankrows: true });
+            var h = firstNonEmpty(grid);
+            if (h === -1) { items.push({ file: name, sheet: sn, header: [], error: 'No data found' }); return; }
+            var item = { file: name, sheet: sn, header: normHeader(grid[h]), rows: 0, dups: 0, active: true };
+            info.items.push(item); items.push(item);
+          });
+          wb = null;
+        }
+      } catch (err) {
+        items.push({ file: name, sheet: '', header: [], error: 'Could not read: ' + (err && err.message ? err.message : err) });
+      }
+    }
+
+    // Order mode: match the three source columns in each file/sheet; skip ones with none of them.
+    // Pure mode: keep every sheet that has data.
+    items.forEach(function (it) {
+      if (!it.active) return;
+      if (opts.pure) return;
+      it.cols = matchCols(it.header);
+      if (it.cols.every(function (c) { return c === -1; })) {
+        it.active = false;
+        it.error = 'No Order Number, Customer Email or Shipping Phone column found';
+      }
+    });
+    infos.forEach(function (inf) {
+      inf.items = inf.items.filter(function (x) { return x.active; });
+    });
+
+    var active = items.filter(function (x) { return x.active; });
+    if (!active.length) throw new Error(opts.pure ? 'No data found in any file.' : 'No Order Number, Customer Email or Shipping Phone columns found in any file.');
+
+    var outCols = OUT_COLS, nOut = OUT_COLS.length;
+    if (opts.pure) {
+      var index = Object.create(null);
+      outCols = [];
+      active.forEach(function (it) {
+        it.header.forEach(function (h) {
+          if (!(h in index)) { index[h] = outCols.length; outCols.push(h); }
+        });
+      });
+      active.forEach(function (it) { it.map = it.header.map(function (h) { return index[h]; }); });
+      nOut = outCols.length;
+    }
+
+    /* ---------- Output buffering: chunks become Blobs, so rows never pile up in memory ---------- */
+    var chunks = [], buf = [], bufLen = 0;
+    function write(line) {
+      buf.push(line);
+      bufLen += line.length;
+      if (bufLen >= CHUNK_CHARS) flush();
+    }
+    function flush() {
+      if (buf.length) { chunks.push(new Blob([buf.join('')])); buf = []; bufLen = 0; }
+    }
+
+    write(outCols.map(csvField).join(',') + '\r\n');
+
+    var seenKeys = new Set();
+    var preview = [];
+    var total = 0, totalDups = 0;
+    var curFileIdx = 0, curFraction = 0;
+
+    function reportProgress(label) {
+      status(label + ' (' + total.toLocaleString() + ' rows so far)', 0.15 + 0.85 * (curFileIdx + curFraction) / n);
+    }
+
+    function emit(cells, item) {
+      if (opts.pure) {
+        if (opts.skipEmpty && isEmptyRow(cells)) return;
+        var o = new Array(nOut);
+        for (var k = 0; k < nOut; k++) o[k] = '';
+        var pm = item.map, lim = Math.min(cells.length, pm.length);
+        for (var j = 0; j < lim; j++) {
+          var pv = cells[j];
+          o[pm[j]] = pv === undefined || pv === null ? '' : String(pv);
+        }
+        if (cells.length > pm.length) {
+          for (var x = pm.length; x < cells.length; x++) {
+            if (String(cells[x]).trim() !== '') { item.overflow = (item.overflow || 0) + 1; break; }
+          }
+        }
+        item.rows++;
+        total++;
+        write(o.map(csvField).join(',') + '\r\n');
+        if (preview.length < PREVIEW_ROWS) preview.push(o);
+        return;
+      }
+
+      var c = item.cols;
+      var order = c[0] === -1 ? '' : cellText(cells[c[0]]).trim();
+      var email = c[1] === -1 ? '' : cellText(cells[c[1]]).trim();
+      var phone = c[2] === -1 ? '' : cellText(cells[c[2]]).trim();
+      if (opts.skipEmpty && order === '' && email === '' && phone === '') return;
+
+      phone = phone.replace(/^(\d+)\.0+$/, '$1');            // 254778351264.0 -> 254778351264
+      var trim = '';
+      if (/^[+-]?\d+(\.\d+)?e[+-]?\d+$/i.test(phone)) {
+        item.sci = (item.sci || 0) + 1;                      // digits already lost, leave trim phone blank
+      } else {
+        trim = phone.replace(/\D/g, '').slice(-9);           // last 9 digits
+      }
+
+      if (opts.dedupe && order !== '') {
+        if (seenKeys.has(order)) { item.dups++; totalDups++; return; }
+        seenKeys.add(order);
+      }
+      var out = [order, email, phone, trim];
+      item.rows++;
+      total++;
+      write(out.map(csvField).join(',') + '\r\n');
+      if (preview.length < PREVIEW_ROWS) preview.push(out);
+    }
+
+    /* ---------- Pass 2: stream rows, one file at a time ---------- */
+    for (var fi = 0; fi < infos.length; fi++) {
+      var inf = infos[fi];
+      if (!inf.items.length) continue;
+      curFileIdx = fi; curFraction = 0;
+      var label = 'Merging ' + (fi + 1) + ' of ' + n + ': ' + inf.name;
+      status(label, 0.15 + 0.85 * fi / n, true);
+      try {
+        if (TEXT_EXT.indexOf(inf.ext) !== -1) {
+          var item1 = inf.items[0];
+          var size = inf.entry._data && inf.entry._data.uncompressedSize;
+          var read = 0, headerSeen = false;
+          await streamCsv(inf.entry, opts.encoding, inf.ext, function (r) {
+            if (!headerSeen) {
+              if (isEmptyRow(r)) return false;
+              headerSeen = true;
+              return false;
+            }
+            emit(r, item1);
+            return false;
+          }, function (bytes) {
+            read += bytes;
+            if (size) curFraction = Math.min(1, read / size);
+            reportProgress(label);
+          });
+        } else {
+          var bytes2 = await inf.entry.async('uint8array');
+          var wb2 = XLSX.read(bytes2, { type: 'array', cellDates: true, dense: true });
+          bytes2 = null;
+          for (var si = 0; si < inf.items.length; si++) {
+            var item2 = inf.items[si];
+            var ws = wb2.Sheets[item2.sheet];
+            // Order mode: raw values keep long phone numbers as full digits instead of 2.56778E+11.
+            // Pure mode: values as displayed in the sheet.
+            var grid2 = XLSX.utils.sheet_to_json(ws, { header: 1, raw: !opts.pure, defval: '', blankrows: true });
+            var hdr = firstNonEmpty(grid2);
+            for (var ri = hdr + 1; ri < grid2.length; ri++) {
+              emit(grid2[ri], item2);
+              grid2[ri] = null;
+              if ((ri & 4095) === 0) {
+                curFraction = (si + ri / grid2.length) / inf.items.length;
+                reportProgress(label);
+              }
+            }
+            grid2 = null;
+          }
+          wb2 = null;
+        }
+      } catch (err2) {
+        inf.items.forEach(function (it) { it.partial = (err2 && err2.message) ? err2.message : String(err2); });
+      }
+    }
+
+    flush();
+    status('Finishing...', 1, true);
+
+    var blobParts = [];
+    if (opts.bom) blobParts.push('\uFEFF');
+    blobParts = blobParts.concat(chunks);
+    var blob = new Blob(blobParts, { type: 'text/csv;charset=utf-8' });
+
+    /* ---------- Report ---------- */
+    var names = ['Order Number', 'Customer Email', 'Shipping Phone'];
+    var report = items.map(function (it) {
+      var row = { file: it.file, sheet: it.sheet, rows: null, note: '', level: '' };
+      if (it.error) { row.note = it.error; row.level = 'err'; return row; }
+      if (it.skipped) { row.note = 'Skipped (first sheet only)'; row.level = 'warn'; return row; }
+      row.rows = it.rows;
+      var parts = [];
+      if (!opts.pure) {
+        var missing = names.filter(function (nm, i) { return it.cols[i] === -1; });
+        if (missing.length) parts.push('missing: ' + missing.join(', '));
+        if (it.sci) parts.push(it.sci.toLocaleString() + ' phones in scientific notation, trim phone left blank');
+        if (it.dups) parts.push(it.dups.toLocaleString() + ' duplicates removed');
+      }
+      if (it.overflow) parts.push(it.overflow.toLocaleString() + ' rows had cells beyond the header, which were dropped');
+      if (it.partial) parts.push('stopped partway: ' + it.partial);
+      row.note = parts.length ? parts.join('; ') : 'OK';
+      row.level = it.partial ? 'err' : (parts.length ? 'warn' : '');
+      return row;
+    });
+
+    self.postMessage({
+      type: 'done',
+      blob: blob,
+      columns: outCols,
+      preview: preview,
+      report: report,
+      total: total,
+      dups: totalDups,
+      files: active.length
+    });
+  }
+
+  self.onmessage = function (e) {
+    run(e.data).catch(function (err) {
+      self.postMessage({ type: 'error', message: err && err.message ? err.message : String(err) });
+    });
+  };
+}
+
+/* ------------------------------------------------------------------
+   Main thread: UI only.
+------------------------------------------------------------------- */
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var worker = null, currentFile = null, zipName = 'combined', outBlob = null;
+
+  function el(tag, text, cls) {
+    var e = document.createElement(tag);
+    if (text !== undefined) e.textContent = text;
+    if (cls) e.className = cls;
+    return e;
+  }
+
+  function readOpts() {
+    return {
+      pure: $('optPure').checked,
+      allSheets: $('optAllSheets').checked,
+      skipEmpty: $('optSkipEmpty').checked,
+      dedupe: $('optDedupe').checked,
+      bom: $('optBom').checked,
+      encoding: $('optEncoding').value
+    };
+  }
+
+  function showError(msg) {
+    $('error').textContent = msg;
+    $('error').hidden = false;
+    $('progress').hidden = true;
+  }
+
+  function stopWorker() {
+    if (worker) { worker.terminate(); worker = null; }
+  }
+
+  function start() {
+    if (!currentFile) return;
+    stopWorker();
+    outBlob = null;
+    $('error').hidden = true;
+    $('results').hidden = true;
+    $('progress').hidden = false;
+    $('progressText').textContent = 'Starting...';
+    $('bar').value = 0;
+
+    var src = '(' + workerMain.toString() + ')()';
+    var url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+    try {
+      worker = new Worker(url);
+    } catch (e) {
+      showError('This browser could not start a background worker from a local file. Try Chrome, Edge or Firefox.');
+      return;
+    }
+    setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
+
+    var w = worker;
+    w.onmessage = function (ev) {
+      if (w !== worker) return;
+      var m = ev.data;
+      if (m.type === 'progress') {
+        $('progressText').textContent = m.text;
+        $('bar').value = m.fraction;
+      } else if (m.type === 'error') {
+        showError(m.message);
+        stopWorker();
+      } else if (m.type === 'done') {
+        outBlob = m.blob;
+        $('progress').hidden = true;
+        render(m);
+        stopWorker();
+      }
+    };
+    w.onerror = function (ev) {
+      if (w !== worker) return;
+      showError('The background worker failed' + (ev.message ? ': ' + ev.message : '.') + ' If you opened this file from disk, try another browser.');
+      stopWorker();
+    };
+    w.postMessage({ file: currentFile, opts: readOpts() });
+  }
+
+  function render(m) {
+    $('results').hidden = false;
+
+    var s = $('summaryText');
+    s.textContent = '';
+    s.append(el('b', m.total.toLocaleString()), ' rows, ',
+      el('b', String(m.columns.length)), ' columns, from ',
+      el('b', String(m.files)), ' file' + (m.files === 1 ? '' : 's') + ' or sheets');
+    if (m.dups) s.append(', ' + m.dups.toLocaleString() + ' duplicate rows removed');
+    s.append(' (' + (m.blob.size / 1048576).toFixed(1) + ' MB)');
+
+    var tbody = $('fileRows');
+    tbody.textContent = '';
+    m.report.forEach(function (r) {
+      var tr = document.createElement('tr');
+      tr.append(el('td', r.file), el('td', r.sheet || '-'),
+        el('td', r.rows === null ? '-' : r.rows.toLocaleString(), 'num'),
+        el('td', r.note, r.level ? 'tag-' + r.level : ''));
+      tbody.append(tr);
+    });
+
+    var prev = $('preview');
+    prev.textContent = '';
+    var thead = document.createElement('thead');
+    var htr = document.createElement('tr');
+    m.columns.forEach(function (c) { htr.append(el('th', c)); });
+    thead.append(htr);
+    var pb = document.createElement('tbody');
+    m.preview.forEach(function (r) {
+      var tr = document.createElement('tr');
+      r.forEach(function (v) { tr.append(el('td', v)); });
+      pb.append(tr);
+    });
+    prev.append(thead, pb);
+    $('previewHint').textContent = m.total > m.preview.length
+      ? 'Showing the first ' + m.preview.length + ' of ' + m.total.toLocaleString() + ' rows.'
+      : '';
+  }
+
+  function download() {
+    if (!outBlob) return;
+    var url = URL.createObjectURL(outBlob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = zipName + '_combined.csv';
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 30000);
+  }
+
+  function handleFile(file) {
+    if (!file) return;
+    currentFile = file;
+    zipName = file.name.replace(/\.zip$/i, '') || 'combined';
+    $('dropTitle').textContent = file.name + ' (' + (file.size / 1048576).toFixed(1) + ' MB). Choose or drop another zip to start over.';
+    start();
+  }
+
+  var drop = $('drop');
+  $('file').addEventListener('change', function (e) { handleFile(e.target.files[0]); e.target.value = ''; });
+  ['dragenter', 'dragover'].forEach(function (ev) {
+    drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add('over'); });
+  });
+  ['dragleave', 'drop'].forEach(function (ev) {
+    drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove('over'); });
+  });
+  drop.addEventListener('drop', function (e) { handleFile(e.dataTransfer.files[0]); });
+
+  ['optPure', 'optAllSheets', 'optSkipEmpty', 'optDedupe', 'optBom', 'optEncoding'].forEach(function (id) {
+    $(id).addEventListener('change', function () {
+      var pure = $('optPure').checked;
+      $('optDedupe').disabled = pure;
+      $('dedupeLabel').classList.toggle('off', pure);
+      if (currentFile) start();
+    });
+  });
+  $('download').addEventListener('click', download);
+  $('cancel').addEventListener('click', function () {
+    stopWorker();
+    $('progress').hidden = true;
+    $('dropTitle').textContent = 'Cancelled. Choose a .zip file or drop it here';
+    currentFile = null;
+  });
+})();
+</script>
+
+<script>
+  (function () {
+    var btn = document.getElementById('themeToggle');
+    function label() {
+      btn.textContent = document.documentElement.dataset.theme === 'dark' ? 'Light mode' : 'Dark mode';
+    }
+    btn.addEventListener('click', function () {
+      var next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+      document.documentElement.dataset.theme = next;
+      try { localStorage.setItem('theme', next); } catch (e) {}
+      label();
+    });
+    label();
+  })();
+</script>
+</body>
+</html>
 
